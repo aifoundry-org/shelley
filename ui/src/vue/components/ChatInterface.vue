@@ -94,6 +94,7 @@
           @open-mcp-servers="props.onOpenMcpServersModal?.()"
 
           @check-version="openVersionModal"
+          @models-changed="refreshModels"
         >
           <template v-if="isMobile" #models="{ hide }">
             <ModelPicker
@@ -6398,6 +6399,10 @@ watch(
   },
   { immediate: true },
 );
+function refreshModels() {
+  void reloadModels();
+  void loadProviders();
+}
 // App bumps the trigger on each stream connection's opening frame, which the
 // server sends after subscribing, so the first read cannot miss a change
 // broadcast before the subscription; until then the bootstrap catalog stands.
@@ -6405,8 +6410,7 @@ watch(
   () => props.modelsRefreshTrigger,
   (trigger) => {
     if (!trigger) return;
-    void reloadModels();
-    void loadProviders();
+    refreshModels();
   },
   { immediate: true },
 );
