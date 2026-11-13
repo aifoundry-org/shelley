@@ -1,7 +1,7 @@
 <template>
   <div class="form-group">
     <label>Provider</label>
-    <div :class="['provider-buttons', { 'with-subscriptions': subscriptions?.length }]" role="group" aria-label="Provider">
+    <div :class="['provider-buttons', { 'connection-provider-buttons': subscriptions?.length }]" role="group" aria-label="Provider">
       <button v-for="option in directProviders" :key="option.value" type="button"
         :class="['provider-btn', { selected: apiSelected && selected === option.value }]"
         :aria-pressed="apiSelected && selected === option.value"
@@ -17,9 +17,11 @@
       <template v-if="subscriptions?.length">
         <span class="provider-buttons-divider" role="separator"></span>
         <button v-for="option in subscriptions" :key="option.id" type="button"
-          :class="['provider-btn', { selected: subscriptionSelected === option.id }]"
+          :class="['provider-btn', 'provider-btn-subscription', { selected: subscriptionSelected === option.id }]"
           :aria-pressed="subscriptionSelected === option.id" :data-testid="`provider-subscription-${option.id}`"
-          @click="emit('subscription', option.id)">{{ option.label }}</button>
+          @click="emit('subscription', option.id)">
+          <SubscriptionIcon :provider="option.id" :size="14" /><span>{{ option.label }}</span>
+        </button>
       </template>
     </div>
   </div>
@@ -55,6 +57,7 @@
 import { computed, ref } from "vue";
 import InputText from "primevue/inputtext";
 import ChatGPTLogo from "./ChatGPTLogo.vue";
+import SubscriptionIcon from "./SubscriptionIcon.vue";
 import { inputFieldDt } from "./configFieldDt";
 import { useI18n } from "../composables/i18n";
 import type { SubscriptionProvider } from "../../services/api";
@@ -107,13 +110,22 @@ function selectPreset(url: string) {
 </script>
 
 <style scoped>
-/* Subscriptions get their own row below the divider. */
-.with-subscriptions {
+/* Subscriptions get their own row below the divider; buttons wrap rather than clip. */
+.connection-provider-buttons {
   flex-wrap: wrap;
+}
+.connection-provider-buttons .provider-btn {
+  flex: 1 0 auto;
 }
 .provider-buttons-divider {
   flex-basis: 100%;
   height: 1px;
   background: var(--border);
+}
+.provider-btn-subscription {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
 }
 </style>
