@@ -1,21 +1,29 @@
 <template>
   <div class="form-group">
     <label>Provider</label>
-    <div class="provider-buttons" role="group" aria-label="Provider">
+    <div :class="['provider-buttons', { 'with-subscriptions': subscriptions?.length }]" role="group" aria-label="Provider">
       <button v-for="option in directProviders" :key="option.value" type="button"
-        :class="['provider-btn', { selected: !chatgptSelected && selected === option.value }]"
-        :aria-pressed="!chatgptSelected && selected === option.value"
+        :class="['provider-btn', { selected: apiSelected && selected === option.value }]"
+        :aria-pressed="apiSelected && selected === option.value"
         @click="selectDirect(option.value)">{{ option.label }}</button>
       <button v-if="chatgpt" type="button"
         :class="['provider-btn', 'provider-btn-chatgpt', { selected: chatgptSelected }]"
         :aria-pressed="chatgptSelected" data-testid="provider-chatgpt" @click="emit('chatgpt')">
         <ChatGPTLogo :size="14" /><span>ChatGPT</span>
       </button>
-      <button type="button" :class="['provider-btn', { selected: !chatgptSelected && selected === 'other' }]"
-        :aria-pressed="!chatgptSelected && selected === 'other'" @click="selectOther">Other…</button>
+      <button type="button" :class="['provider-btn', { selected: apiSelected && selected === 'other' }]"
+        :aria-pressed="apiSelected && selected === 'other'" @click="selectOther">Other…</button>
+      <!-- Subscriptions sign in instead of using an API key. -->
+      <template v-if="subscriptions?.length">
+        <span class="provider-buttons-divider" role="separator"></span>
+        <button v-for="option in subscriptions" :key="option.id" type="button"
+          :class="['provider-btn', { selected: subscriptionSelected === option.id }]"
+          :aria-pressed="subscriptionSelected === option.id" :data-testid="`provider-subscription-${option.id}`"
+          @click="emit('subscription', option.id)">{{ option.label }}</button>
+      </template>
     </div>
   </div>
-  <template v-if="!chatgptSelected">
+  <template v-if="apiSelected">
     <template v-if="selected === 'other'">
       <div class="form-group">
         <label :for="`${inputId}-provider`">Provider</label>
@@ -49,10 +57,13 @@ import InputText from "primevue/inputtext";
 import ChatGPTLogo from "./ChatGPTLogo.vue";
 import { inputFieldDt } from "./configFieldDt";
 import { useI18n } from "../composables/i18n";
+import type { SubscriptionProvider } from "../../services/api";
 import { DEFAULT_ENDPOINTS, ENDPOINT_PRESETS, PROVIDER_LABELS, providerTypes, type ProviderType } from "./customModelConstants";
 
-const props = defineProps<{ providerType: ProviderType; endpoint: string; inputId: string; connection?: boolean; chatgpt?: boolean; chatgptSelected?: boolean }>();
-const emit = defineEmits<{ (e: "update:providerType", value: ProviderType): void; (e: "update:endpoint", value: string): void; (e: "chatgpt"): void; (e: "api"): void }>();
+const props = defineProps<{ providerType: ProviderType; endpoint: string; inputId: string; connection?: boolean; chatgpt?: boolean; chatgptSelected?: boolean; subscriptions?: readonly { id: SubscriptionProvider; label: string }[]; subscriptionSelected?: SubscriptionProvider | null }>();
+const emit = defineEmits<{ (e: "update:providerType", value: ProviderType): void; (e: "update:endpoint", value: string): void; (e: "chatgpt"): void; (e: "subscription", id: SubscriptionProvider): void; (e: "api"): void }>();
+// An API key provider is selected unless ChatGPT or a subscription is.
+const apiSelected = computed(() => !props.chatgptSelected && !props.subscriptionSelected);
 const { t } = useI18n();
 const directProviders = [
   { value: "anthropic", label: "Anthropic" },
@@ -94,3 +105,15 @@ function selectPreset(url: string) {
 }
 
 </script>
+
+<style scoped>
+/* Subscriptions get their own row below the divider. */
+.with-subscriptions {
+  flex-wrap: wrap;
+}
+.provider-buttons-divider {
+  flex-basis: 100%;
+  height: 1px;
+  background: var(--border);
+}
+</style>
