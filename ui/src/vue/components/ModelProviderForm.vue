@@ -12,11 +12,20 @@
       connection
       :chatgpt="chatgpt && !provider"
       :chatgpt-selected="useChatGPT"
-      @chatgpt="useChatGPT = true"
-      @api="useChatGPT = false"
+      :subscriptions="provider ? [] : subscriptionProviders"
+      :subscription-selected="selectedSubscription"
+      @chatgpt="selectChatGPT"
+      @subscription="selectSubscription"
+      @api="selectAPI"
     />
 
-    <template v-if="useChatGPT">
+    <SubscriptionSignIn
+      v-if="selectedSubscription"
+      :provider="selectedSubscription"
+      :connections="subscriptions"
+      @close="emit('close')"
+    />
+    <template v-else-if="useChatGPT">
       <ChatGPTSignInPending
         v-if="chatgptPending"
         :pending="chatgptPending"
@@ -112,6 +121,12 @@ import { inputFieldDt } from "./configFieldDt";
 import ModelProviderSelector from "./ModelProviderSelector.vue";
 import ChatGPTLogo from "./ChatGPTLogo.vue";
 import ChatGPTSignInPending from "./ChatGPTSignInPending.vue";
+import SubscriptionSignIn from "./SubscriptionSignIn.vue";
+import {
+  subscriptionProviders,
+  type SubscriptionConnections,
+} from "../composables/subscriptionConnections";
+import type { SubscriptionProvider } from "../../services/api";
 import {
   modelProvidersApi,
   type ChatGPTSignIn,
@@ -122,6 +137,8 @@ import {
 
 const props = defineProps<{
   provider: ModelProviderConnection | null;
+  subscriptions: SubscriptionConnections;
+  subscriptionProvider: SubscriptionProvider | null;
   // chatgpt offers ChatGPT, which signs in, beside the API key providers.
   chatgpt?: boolean;
   chatgptBusy?: boolean;
@@ -136,13 +153,23 @@ const emit = defineEmits<{
   (e: "chatgptCancel"): void;
 }>();
 const useChatGPT = ref(false);
-// A sign-in in progress shows under ChatGPT when the dialog reopens.
+const selectedSubscription = ref<SubscriptionProvider | null>(props.subscriptionProvider);
 watch(
-  () => props.chatgptPending,
-  (pending) => {
-    if (pending) useChatGPT.value = true;
+  () => props.subscriptionProvider,
+  (provider) => {
+    selectedSubscription.value = provider;
   },
 );
+function selectSubscription(provider: SubscriptionProvider) {
+  if (selectedSubscription.value !== provider) props.subscriptions.cancel();
+  useChatGPT.value = false;
+  selectedSubscription.value = provider;
+}
+function selectChatGPT() {
+  props.subscriptions.cancel();
+  selectedSubscription.value = null;
+  useChatGPT.value = true;
+}
 const { t } = useI18n();
 
 const endpoints: Record<ModelProviderType, string> = {
@@ -157,14 +184,24 @@ const endpoint = ref(endpoints.anthropic);
 const displayName = ref("");
 const apiKey = ref("");
 const saving = ref(false);
-defineExpose({ saving });
+const usingChatGPT = computed(() => useChatGPT.value && !selectedSubscription.value);
+defineExpose({ saving, usingChatGPT });
 const checking = ref(false);
 const checkResult = ref<{ success: boolean; message: string } | null>(null);
-const canCheck = computed(() => !!endpoint.value.trim() && (!!props.provider || !!apiKey.value.trim()));
-const discoveryInput = computed(() => JSON.stringify([
-  props.provider?.provider_id, providerType.value, endpoint.value.trim(), apiKey.value,
-]));
-watch(discoveryInput, () => { checkResult.value = null; });
+const canCheck = computed(
+  () => !!endpoint.value.trim() && (!!props.provider || !!apiKey.value.trim()),
+);
+const discoveryInput = computed(() =>
+  JSON.stringify([
+    props.provider?.provider_id,
+    providerType.value,
+    endpoint.value.trim(),
+    apiKey.value,
+  ]),
+);
+watch(discoveryInput, () => {
+  checkResult.value = null;
+});
 const error = ref<string | null>(null);
 
 function reset() {
@@ -174,10 +211,18 @@ function reset() {
   apiKey.value = "";
   error.value = null;
   checkResult.value = null;
-  useChatGPT.value = !props.provider && !!props.chatgptPending;
+  selectedSubscription.value = props.provider ? null : props.subscriptionProvider;
+  // Restore pending SIWC on reopen, never when a late response arrives.
+  useChatGPT.value = !props.provider && !selectedSubscription.value && !!props.chatgptPending;
 }
 
 watch(() => props.provider, reset, { immediate: true });
+
+function selectAPI() {
+  props.subscriptions.cancel();
+  selectedSubscription.value = null;
+  useChatGPT.value = false;
+}
 
 function providerInput(): ModelProviderInput {
   return {
@@ -189,7 +234,14 @@ function providerInput(): ModelProviderInput {
 }
 
 async function checkModels() {
-  if (saving.value || checking.value || !canCheck.value) return;
+  if (
+    selectedSubscription.value ||
+    useChatGPT.value ||
+    saving.value ||
+    checking.value ||
+    !canCheck.value
+  )
+    return;
   const signature = discoveryInput.value;
   checking.value = true;
   checkResult.value = null;
@@ -199,14 +251,21 @@ async function checkModels() {
     if (signature !== discoveryInput.value) return;
     checkResult.value = {
       success: models.length > 0,
-      message: models.length === 0
-        ? t("providerNoModels")
-        : t("providerChatModelCount").replace("{count}", String(models.length)) +
-          `: ${models.slice(0, 5).map((model) => model.id).join(", ")}${models.length > 5 ? ", …" : ""}`,
+      message:
+        models.length === 0
+          ? t("providerNoModels")
+          : t("providerChatModelCount").replace("{count}", String(models.length)) +
+            `: ${models
+              .slice(0, 5)
+              .map((model) => model.id)
+              .join(", ")}${models.length > 5 ? ", …" : ""}`,
     };
   } catch (err) {
     if (signature === discoveryInput.value) {
-      checkResult.value = { success: false, message: err instanceof Error ? err.message : String(err) };
+      checkResult.value = {
+        success: false,
+        message: err instanceof Error ? err.message : String(err),
+      };
     }
   } finally {
     checking.value = false;
@@ -214,7 +273,14 @@ async function checkModels() {
 }
 
 async function save() {
-  if (saving.value || checking.value || !canCheck.value) return;
+  if (
+    selectedSubscription.value ||
+    useChatGPT.value ||
+    saving.value ||
+    checking.value ||
+    !canCheck.value
+  )
+    return;
   saving.value = true;
   error.value = null;
   const input = providerInput();
