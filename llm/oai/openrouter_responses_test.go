@@ -64,7 +64,7 @@ func TestOpenRouterResponsesProxyOutputBudget(t *testing.T) {
 			const budget = 131072
 			const endpoint = "https://openrouter.int.exe.xyz/api/v1"
 			service := &ResponsesService{
-				APIKey: "test-key", Model: modelForTest(model), ModelURL: endpoint, MaxTokens: budget,
+				Auth: APIKeyAuth{Key: "test-key"}, Model: modelForTest(model), ModelURL: endpoint, MaxTokens: budget,
 				HTTPC: &http.Client{Transport: openRouterResponsesTransport(func(r *http.Request) (*http.Response, error) {
 					if r.URL.String() != endpoint+"/responses" {
 						t.Fatalf("request URL = %s", r.URL)
