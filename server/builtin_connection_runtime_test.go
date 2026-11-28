@@ -65,7 +65,7 @@ func queueRuntimeMessage(t *testing.T, cm *ConversationManager, id, text string)
 	// A queued message's old model must never replace the conversation's.
 	if _, err := cm.db.AppendQueuedMessage(t.Context(), cm.conversationID, db.QueuedMessage{
 		ID: id, Llm: raw, CreatedAt: time.Now(), Model: "stale-queued-model",
-	}); err != nil {
+	}, db.SentDraft{}); err != nil {
 		t.Fatal(err)
 	}
 }
