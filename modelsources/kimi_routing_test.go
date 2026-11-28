@@ -47,7 +47,7 @@ func TestKimiK3SourceRouting(t *testing.T) {
 		paid             Source
 		base, key, label string
 	}{
-		{"gateway", Gateway("https://gateway.example", "", "", ""), "https://gateway.example/fireworks/inference", "implicit", "exe.dev gateway"},
+		{"gateway", Gateway("https://gateway.example", "", "", "", ""), "https://gateway.example/fireworks/inference", "implicit", "exe.dev gateway"},
 		{"env", Env("", "", "", "paid-key"), models.DefaultFireworksBaseURL, "paid-key", "$FIREWORKS_API_KEY"},
 		{"integration", discoveredKimiIntegration(t), "https://llm.int.exe.xyz", "implicit", "llm.int.exe.xyz"},
 	} {
@@ -161,7 +161,7 @@ func TestKimiK3ErrorsNeverUsePaidSource(t *testing.T) {
 				return &http.Response{StatusCode: status, Status: http.StatusText(status), Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":{"message":"subscription unavailable"}}`))}, nil
 			})}
 			subscription := Subscription(nil, nil, &oauth.TokenSource{Provider: "kimi", Store: store})
-			built := Build(models.All(), []Source{subscription, Gateway("https://gateway.example", "", "", ""), Env("", "", "", "paid-key"), discoveredKimiIntegration(t)}, client, nil)
+			built := Build(models.All(), []Source{subscription, Gateway("https://gateway.example", "", "", "", ""), Env("", "", "", "paid-key"), discoveredKimiIntegration(t)}, client, nil)
 			b := findBuilt(built, "kimi-k3-fireworks")
 			if b == nil {
 				t.Fatal("K3 missing")

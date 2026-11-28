@@ -247,7 +247,7 @@ func TestBuildLLMConfigRoutesGemini(t *testing.T) {
 		{"gemini-key", "$GEMINI_API_KEY"},
 	} {
 		t.Setenv("GEMINI_API_KEY", tt.key)
-		cfg, err := buildLLMConfig(GlobalConfig{ConfigPath: configPath}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+		cfg, err := buildLLMConfig(GlobalConfig{ConfigPath: configPath}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, credentials(nil, slog.Default()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -281,7 +281,7 @@ func TestBuildLLMConfigPrefersGeminiKeyOverIntegration(t *testing.T) {
 		{"gemini-key", "$GEMINI_API_KEY"},
 	} {
 		t.Setenv("GEMINI_API_KEY", tt.key)
-		cfg, err := buildLLMConfig(GlobalConfig{ConfigPath: configPath}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+		cfg, err := buildLLMConfig(GlobalConfig{ConfigPath: configPath}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, credentials(nil, slog.Default()))
 		if err != nil {
 			t.Fatal(err)
 		}
