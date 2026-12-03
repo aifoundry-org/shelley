@@ -196,7 +196,7 @@ These timestamps are private to the requesting identity.
 - `POST /api/conversation/<id>/chat` — send a user message. A message of
   `/transcription <absolute uploaded-media path>` creates a durable specialized
   queued message and returns `202 {"status":"queued"}`. The path must name a
-  regular file inside `/tmp/shelley-uploads`. A hidden low-reasoning child
+  regular file inside the upload directory (`$TMPDIR/shelley-uploads`). A hidden low-reasoning child
   performs the transcription independently of the HTTP request. While it is
   working or failed, the item reserves its FIFO position; when ready, the
   ordinary queue drainer creates the immutable parent user turn. Optional

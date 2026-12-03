@@ -359,7 +359,7 @@ func (s *Server) writeUploadSaveError(w http.ResponseWriter, err error) {
 // overwriting the existing entry. Names that pass through filepath.Base
 // as an unusable value (".", "..", empty) fall back to a fully random name.
 func saveUploadFile(originalFilename string, src io.Reader) (string, error) {
-	if err := os.MkdirAll(browse.UploadDir, 0o755); err != nil {
+	if err := os.MkdirAll(browse.UploadDir, 0o700); err != nil {
 		return "", fmt.Errorf("create upload directory: %w", err)
 	}
 	root, err := os.OpenRoot(browse.UploadDir)

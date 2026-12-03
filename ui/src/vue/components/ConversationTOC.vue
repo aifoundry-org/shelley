@@ -365,7 +365,7 @@ function tidyLabel(s: string): string {
     .replace(/\*\*(\S.*?)\*\*/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(
-      /\[?\/tmp\/shelley-uploads\/([^\]]+?)(?:_[0-9a-f]{16})?\.(?:png|jpe?g|gif|webp)\]?/gi,
+      /\[?\/[^\s\]]*\/shelley-uploads\/([^\]]+?)(?:_[0-9a-f]{16})?\.(?:png|jpe?g|gif|webp)\]?/gi,
       "$1",
     )
     .replace(

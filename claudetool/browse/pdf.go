@@ -14,7 +14,7 @@ import (
 )
 
 // PDFDir is the directory where the pdf action saves its output.
-const PDFDir = "/tmp/shelley-pdfs"
+var PDFDir = filepath.Join(os.TempDir(), "shelley-pdfs")
 
 // pdfRun prints the current page to a PDF. Backgrounds are kept (Chrome's
 // print dialog drops them by default, which guts most styled pages), and CSS
@@ -39,7 +39,7 @@ func (b *BrowseTools) pdfRun(ctx context.Context, timeout string) llm.ToolOut {
 		return llm.ErrorToolOut(err)
 	}
 
-	if err := os.MkdirAll(PDFDir, 0o755); err != nil {
+	if err := os.MkdirAll(PDFDir, 0o700); err != nil {
 		return llm.ErrorToolOut(err)
 	}
 	path := filepath.Join(PDFDir, uuid.New().String()+".pdf")

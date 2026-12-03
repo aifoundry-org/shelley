@@ -25,9 +25,10 @@ const (
 	ScreencastMaxDuration = 30 * time.Minute
 	// screencastStopTimeout bounds finalization if ffmpeg stops reading stdin.
 	screencastStopTimeout = 30 * time.Second
-	// ScreencastDir is the directory where screencast output files are stored.
-	ScreencastDir = "/tmp/shelley-screencasts"
 )
+
+// ScreencastDir is the directory where screencast output files are stored.
+var ScreencastDir = filepath.Join(os.TempDir(), "shelley-screencasts")
 
 // screencastState holds the state of an active screencast recording.
 type screencastState struct {
@@ -203,7 +204,7 @@ func (b *BrowseTools) screencastStart(format string, quality, maxWidth, maxHeigh
 	}
 
 	sessionID := uuid.New().String()[:8]
-	if err := os.MkdirAll(ScreencastDir, 0o755); err != nil {
+	if err := os.MkdirAll(ScreencastDir, 0o700); err != nil {
 		return "", fmt.Errorf("failed to create screencast dir: %w", err)
 	}
 	outputPath := filepath.Join(ScreencastDir, sessionID+".mp4")
