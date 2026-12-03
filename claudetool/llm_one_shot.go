@@ -36,7 +36,7 @@ const (
 // OneShotImageDir is where llm_one_shot saves copies of image prompt files so
 // the UI can display them via /api/read (the originals may live anywhere on
 // disk, which /api/read must not serve).
-const OneShotImageDir = "/tmp/shelley-oneshot-images"
+var OneShotImageDir = filepath.Join(os.TempDir(), "shelley-oneshot-images")
 
 const llmOneShotDescription = `Send a one-shot prompt to an LLM and get a response.
 
@@ -128,7 +128,7 @@ func isImageData(data []byte) bool {
 // serve it to the UI (mirroring how browser screenshots are surfaced). Returns
 // the saved path, or "" on failure.
 func saveOneShotImage(ctx context.Context, prepared imageutil.Prepared) string {
-	if err := os.MkdirAll(OneShotImageDir, 0o755); err != nil {
+	if err := os.MkdirAll(OneShotImageDir, 0o700); err != nil {
 		slog.WarnContext(ctx, "llm_one_shot: failed to create image dir", "error", err)
 		return ""
 	}

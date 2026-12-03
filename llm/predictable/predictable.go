@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -38,10 +39,11 @@ const (
 // package is reachable from the root module (cmd/e3e -> loop), whose go.sum
 // does not carry browse's chromedp dependencies, so importing it there breaks
 // the build for a test fixture's benefit.
-const (
-	screenshotImageDir      = "/tmp/shelley-screenshots"
-	screenshotImagePath     = screenshotImageDir + "/shelley-screenshot-demo.png"
-	screenshotImageSentinel = "SHELLEY_SCREENSHOT_IMAGE_DEMO"
+const screenshotImageSentinel = "SHELLEY_SCREENSHOT_IMAGE_DEMO"
+
+var (
+	screenshotImageDir  = filepath.Join(os.TempDir(), "shelley-screenshots")
+	screenshotImagePath = screenshotImageDir + "/shelley-screenshot-demo.png"
 )
 
 // requestMentions reports whether any message in the request contains the given
