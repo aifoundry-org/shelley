@@ -28,19 +28,22 @@ import (
 	"shelley.exe.dev/llm/imageutil"
 )
 
+// Scratch directories live under os.TempDir() and are private to the user:
+// several users can run Shelley on one host, each with its own TMPDIR.
+
 // ScreenshotDir is the directory where screenshots are stored
-const ScreenshotDir = "/tmp/shelley-screenshots"
+var ScreenshotDir = filepath.Join(os.TempDir(), "shelley-screenshots")
 
 // UploadDir is the directory where files uploaded via /api/upload are stored.
 // Kept distinct from ScreenshotDir so that browser-tool screenshots and
 // user-uploaded files don't get mixed up in one bucket.
-const UploadDir = "/tmp/shelley-uploads"
+var UploadDir = filepath.Join(os.TempDir(), "shelley-uploads")
 
 // DownloadDir is the directory where downloads are stored
-const DownloadDir = "/tmp/shelley-downloads"
+var DownloadDir = filepath.Join(os.TempDir(), "shelley-downloads")
 
 // ConsoleLogsDir is the directory where large console logs are stored
-const ConsoleLogsDir = "/tmp/shelley-console-logs"
+var ConsoleLogsDir = filepath.Join(os.TempDir(), "shelley-console-logs")
 
 // ConsoleLogSizeThreshold is the size in bytes above which console logs are written to a file
 const ConsoleLogSizeThreshold = 1024
@@ -114,7 +117,7 @@ func NewBrowseTools(ctx context.Context, idleTimeout time.Duration) *BrowseTools
 		idleTimeout = DefaultIdleTimeout
 	}
 	for _, dir := range []string{ScreenshotDir, UploadDir, DownloadDir, ConsoleLogsDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			log.Printf("Failed to create directory %s: %v", dir, err)
 		}
 	}

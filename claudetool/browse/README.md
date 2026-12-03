@@ -15,7 +15,7 @@ Uses an `action` field to select the operation:
 | `eval` | Evaluate JavaScript in the browser context |
 | `resize` | Resize the browser viewport |
 | `screenshot` | Take a screenshot of the page or a specific element |
-| `pdf` | Print the page to a PDF in `/tmp/shelley-pdfs/` |
+| `pdf` | Print the page to a PDF in `$TMPDIR/shelley-pdfs/` |
 | `console_logs` | Get recent browser console logs |
 | `clear_console_logs` | Clear all captured console logs |
 
@@ -64,7 +64,7 @@ does not call it. This shorthand does not apply to `navigate` expressions.
 
 ## Screenshot Storage
 
-Screenshots are saved to `/tmp/shelley-screenshots/` with a unique UUID filename.
+Screenshots are saved to `$TMPDIR/shelley-screenshots/` (private to the user) with a unique UUID filename.
 The web UI can fetch them using the `/api/read?path=...` endpoint.
 
 To inspect a known value while opening a page, use `{"action":"navigate","url":"https://example.com","expression":"({url:location.href, title:document.title})"}`. Navigation and evaluation share a deadline; a busy browser or cold start can delay the tool's return. Without an expression, navigation returns `done` as before.
