@@ -1277,6 +1277,8 @@ func (s *Service) Do(ctx context.Context, ir *llm.Request) (*llm.Response, error
 	var lastErrSummary string    // short description of the most recent attempt failure
 	var retryAfter time.Duration // hint from upstream Retry-After header, reset each attempt
 	unauthorizedRetries := 0
+	var revokedBearer string // request-local; never log this header
+	reconnect := errors.New("Claude rejected the subscription token. If you use a fleet, retry after it syncs. If this persists, reconnect Claude on the node that owns the subscription.")
 	for attempts := 0; ; attempts++ {
 		if attempts > 15 {
 			return nil, fmt.Errorf("anthropic request failed after %d attempts: %w", attempts, errs)
@@ -1303,6 +1305,9 @@ func (s *Service) Do(ctx context.Context, ir *llm.Request) (*llm.Response, error
 			return nil, errors.Join(errs, err)
 		}
 
+		if revokedBearer != "" && req.Header.Get("Authorization") == revokedBearer {
+			return nil, errors.Join(reconnect, errs)
+		}
 		resp, err := httpc.Do(req)
 		if err != nil {
 			// Don't retry httprr cache misses
@@ -1357,14 +1362,26 @@ func (s *Service) Do(ctx context.Context, ir *llm.Request) (*llm.Response, error
 				slog.WarnContext(ctx, "anthropic_request_rate_limited", "response", string(buf), "url", url, "model", s.Model, "retry_after", retryAfter)
 				errs = errors.Join(errs, fmt.Errorf("attempt %d at %s: status %v (url=%s, model=%s): %s", attempts+1, time.Now().Format(time.DateTime), resp.Status, url, cmp.Or(s.Model, DefaultModel), buf))
 				continue
-			case resp.StatusCode == http.StatusUnauthorized && rotatesCredentials(s.Auth) && unauthorizedRetries < maxUnauthorizedRetries:
+			case resp.StatusCode == http.StatusUnauthorized && rotatesCredentials(s.Auth):
 				// OAuth access tokens rotate: a refresh revokes the previous token,
 				// and a fleet follower may still hold it until the owner's new token
 				// replicates. SetAuth reloads the token on the next attempt.
-				unauthorizedRetries++
 				lastErrSummary = fmt.Sprintf("status 401: %s", llm.Truncate(string(buf), 160))
-				slog.WarnContext(ctx, "anthropic_request_unauthorized, retrying with reloaded token", "response", string(buf), "url", url, "model", s.Model)
 				errs = errors.Join(errs, fmt.Errorf("attempt %d at %s: status %v (url=%s, model=%s): %s", attempts+1, time.Now().Format(time.DateTime), resp.Status, url, cmp.Or(s.Model, DefaultModel), buf))
+				if revokedBearer != "" {
+					return nil, errors.Join(reconnect, errs)
+				}
+				if _, claude := s.Auth.(OAuthAuth); claude && isRevokedOAuthToken(buf) {
+					revokedBearer = req.Header.Get("Authorization")
+				}
+				if unauthorizedRetries >= maxUnauthorizedRetries {
+					if revokedBearer != "" {
+						return nil, errors.Join(reconnect, errs)
+					}
+					return nil, errs
+				}
+				unauthorizedRetries++
+				slog.WarnContext(ctx, "anthropic_request_unauthorized, retrying with reloaded token", "response", string(buf), "url", url, "model", s.Model)
 				continue
 			case resp.StatusCode >= 400 && resp.StatusCode < 500:
 				if strippedPayload == nil && invalidThinkingSignature(string(buf)) {
@@ -1396,6 +1413,14 @@ func (s *Service) Do(ctx context.Context, ir *llm.Request) (*llm.Response, error
 			}
 		}
 	}
+}
+
+func isRevokedOAuthToken(body []byte) bool {
+	var reply struct {
+		Error struct{ Type, Message string }
+	}
+	return json.Unmarshal(body, &reply) == nil && reply.Error.Type == "authentication_error" &&
+		strings.TrimSuffix(reply.Error.Message, ".") == "OAuth access token has been revoked"
 }
 
 func (s *Service) setHeaders(ctx context.Context, req *http.Request, request *request) error {

@@ -3441,13 +3441,15 @@ func TestDoRetriesUnauthorizedWithReloadedOAuthToken(t *testing.T) {
 		t.Fatalf("attempts = %v, want 2", seen)
 	}
 
-	seen = nil
-	s.Auth = OAuthAuth{Tokens: &rotatingTokens{toks: []string{"revoked"}}}
-	if _, err := s.Do(t.Context(), req); err == nil {
-		t.Fatal("Do() succeeded with permanently revoked token")
-	}
-	if len(seen) != 1+maxUnauthorizedRetries {
-		t.Fatalf("attempts = %d, want %d", len(seen), 1+maxUnauthorizedRetries)
+	for _, tokens := range [][]string{{"revoked"}, {"revoked", "also-revoked"}} {
+		seen = nil
+		s.Auth = OAuthAuth{Tokens: &rotatingTokens{toks: tokens}}
+		if _, err := s.Do(t.Context(), req); err == nil || !strings.Contains(err.Error(), "reconnect") {
+			t.Fatalf("want reconnect guidance, got %v", err)
+		}
+		if len(seen) != len(tokens) {
+			t.Fatalf("sent %v, want one attempt per distinct token", seen)
+		}
 	}
 
 	seen = nil
