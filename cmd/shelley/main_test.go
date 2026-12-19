@@ -166,7 +166,7 @@ func TestBuildLLMConfigKeepsOnlyAttachedUnverifiedCatalogs(t *testing.T) {
 		results = results[1:]
 		return result
 	}
-	cfg, err := buildLLMConfig(GlobalConfig{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	cfg, err := buildLLMConfig(GlobalConfig{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, credentials(nil, slog.Default()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestBuildLLMConfigReflectionFailureAndCancellation(t *testing.T) {
 	discoverLLMIntegrations = func(context.Context, *http.Client, *slog.Logger) modelsources.LLMIntegrationDiscoveryResult {
 		return result
 	}
-	cfg, err := buildLLMConfig(GlobalConfig{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	cfg, err := buildLLMConfig(GlobalConfig{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, credentials(nil, slog.Default()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestBuildLLMConfigSuffixesNonPrimaryIntegrations(t *testing.T) {
 	for _, key := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "FIREWORKS_API_KEY"} {
 		t.Setenv(key, "")
 	}
-	cfg, err := buildLLMConfig(GlobalConfig{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	cfg, err := buildLLMConfig(GlobalConfig{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, credentials(nil, slog.Default()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,7 +758,7 @@ func TestToolModelsRouteToLocalSubscription(t *testing.T) {
 				integrationModel("gpt-6-luna", "openai", "openai_responses", "managed"),
 			}},
 			{Name: "llm-sub-oai", Host: "llm-sub-oai.int.exe.xyz", URL: "https://llm-sub-oai.int.exe.xyz", Models: []modelsources.IntegrationModel{
-				integrationModel("gpt-6.2-astra", "openai", "openai_responses", "chatgpt"),
+				integrationModel("gpt-6.3-astra", "openai", "openai_responses", "chatgpt"),
 				integrationModel("gpt-6-luna", "openai", "openai_responses", "chatgpt"),
 			}},
 		}}
@@ -784,8 +784,8 @@ func TestToolModelsRouteToLocalSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manager.GetModelInfo("gpt-6.2-astra@llm-sub-oai") == nil {
-		t.Fatal("exe.dev ChatGPT route gpt-6.2-astra@llm-sub-oai was not built; the test no longer exercises duplicates")
+	if manager.GetModelInfo("gpt-6.3-astra@llm-sub-oai") == nil {
+		t.Fatal("exe.dev ChatGPT route gpt-6.3-astra@llm-sub-oai was not built; the test no longer exercises duplicates")
 	}
 
 	subscriptionFor := func(id string) string {
@@ -795,7 +795,7 @@ func TestToolModelsRouteToLocalSubscription(t *testing.T) {
 		return "ChatGPT (Codex) subscription"
 	}
 	toolModels := setupToolSetConfig(nil, manager)
-	for _, parent := range []string{"claude-opus-5.5", "gpt-6.2-astra"} {
+	for _, parent := range []string{"claude-opus-5.5", "gpt-6.3-astra"} {
 		if src := manager.GetModelInfo(parent).Source; src != subscriptionFor(parent) {
 			t.Fatalf("parent %s source = %q, want %q", parent, src, subscriptionFor(parent))
 		}
@@ -803,7 +803,7 @@ func TestToolModelsRouteToLocalSubscription(t *testing.T) {
 		for _, m := range toolModels.BuildAvailableModels(parent) {
 			routes[m.Name] = m.ID
 		}
-		for _, name := range []string{"claude-opus-5.5", "gpt-6.2-astra", "gpt-6-luna"} {
+		for _, name := range []string{"claude-opus-5.5", "gpt-6.3-astra", "gpt-6-luna"} {
 			id, ok := routes[name]
 			if !ok {
 				t.Fatalf("parent %s: %s missing from tool models %v", parent, name, routes)
