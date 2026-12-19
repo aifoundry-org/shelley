@@ -3111,7 +3111,7 @@ func TestForeignWebSearchReplay(t *testing.T) {
 		{Type: llm.ContentTypeWebSearchToolResult, ToolUseID: "ws_1"},
 		{Type: llm.ContentTypeText, Text: "answer"},
 	}}
-	got := fromLLMMessage(msg).Content
+	got := (&Service{}).fromLLMMessage(msg).Content
 	if len(got) != 1 || got[0].Text == nil || *got[0].Text != "answer" {
 		t.Fatalf("content = %+v", got)
 	}
