@@ -253,6 +253,7 @@ type chatRequestWire struct {
 	Message              string                   `json:"message"`
 	Model                string                   `json:"model,omitempty"`
 	Cwd                  string                   `json:"cwd,omitempty"`
+	BtwHistory           int                      `json:"btw_history,omitempty"`
 	ConversationOptions  *conversationOptionsWire `json:"conversation_options,omitempty"`
 	SenderConversationID string                   `json:"sender_conversation_id,omitempty"`
 	Source               string                   `json:"source,omitempty"`
@@ -285,6 +286,7 @@ func cmdChat(cc *clientConfig, args []string) {
 	convID := fs.String("c", "", "Conversation ID to continue (creates new if omitted)")
 	model := fs.String("model", "", "Model to use (server default if empty)")
 	cwd := fs.String("cwd", "", "Working directory for the conversation")
+	btwHistory := fs.Int("btw-history", 0, "With -c and a /btw: how many of the conversation's recent messages the reader sees (default 30)")
 	reasoning := fs.String("reasoning", "", "Reasoning level for a new conversation (off, minimal, low, medium, high, xhigh, max)")
 	var toolOverrides toolOverridesFlag
 	fs.Var(&toolOverrides, "tool", "Tool override for a new conversation (NAME=on|off, repeatable)")
@@ -327,6 +329,7 @@ func cmdChat(cc *clientConfig, args []string) {
 		Message:             *prompt,
 		Model:               *model,
 		Cwd:                 effectiveCwd,
+		BtwHistory:          *btwHistory,
 		ConversationOptions: conversationOptions,
 		Source:              *from,
 	}, *convID)
@@ -352,6 +355,9 @@ func cmdChat(cc *clientConfig, args []string) {
 	}
 	if slug, ok := respBody["slug"]; ok {
 		output["slug"] = slug
+	}
+	if btw, ok := respBody["btw"]; ok {
+		output["btw"] = btw
 	}
 	var postSendErr error
 	if len(tags) > 0 {
@@ -799,6 +805,7 @@ Subcommands:
   chat -p PROMPT [-c CONVERSATION_ID] [-model MODEL] [-cwd DIR]
        [-reasoning LEVEL] [-tool NAME=on|off ...] [-no-tools]
        [-tag TAG ...] [-ephemeral] [-disable-notifications] [-from NAME]
+       [-btw-history N]
       Send a message. Creates a new conversation unless -c is given.
       Prints JSON with conversation_id to stdout.
       -reasoning accepts off, minimal, low, medium, high, xhigh, or max.
@@ -815,6 +822,11 @@ Subcommands:
       With -from, names the program sending the message (a timer, a watcher,
       a script). The message is recorded and shown as automated rather than
       as typed by the user, and the model is told who sent it.
+      With -c and a "/btw QUESTION" prompt, starts a BTW reader of the
+      conversation and prints its descriptor as "btw" (conversation_id,
+      parent_conversation_id, parent_pointer); continue it with -c READER.
+      -btw-history N lets the reader see the conversation's last N messages
+      instead of 30.
 
   subagent -c CONVERSATION_ID -p PROMPT -slug SLUG -from NAME
            [-model MODEL] [-profile PROFILE] [-cwd DIR]

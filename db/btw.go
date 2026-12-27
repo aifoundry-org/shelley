@@ -46,11 +46,13 @@ func scrubManagedBtwOptions(raw string) (string, bool, error) {
 	}
 	_, hasKind := options["kind"]
 	_, hasPointer := options["parent_pointer"]
-	if !hasKind && !hasPointer {
+	_, hasHistory := options["parent_history"]
+	if !hasKind && !hasPointer && !hasHistory {
 		return raw, false, nil
 	}
 	delete(options, "kind")
 	delete(options, "parent_pointer")
+	delete(options, "parent_history")
 	scrubbed, err := json.Marshal(options)
 	return string(scrubbed), true, err
 }
@@ -62,6 +64,7 @@ type CreateBtwReaderConversationParams struct {
 	Cwd            *string
 	Model          *string
 	ParentPointer  BtwParentPointer
+	ParentHistory  int
 	ThinkingLevel  string
 	SystemMessage  llm.Message
 	UserMessage    llm.Message
@@ -85,6 +88,7 @@ func (db *DB) CreateBtwReaderConversation(ctx context.Context, params CreateBtwR
 	options, err := json.Marshal(ConversationOptions{
 		Kind:          BtwReaderKind,
 		ParentPointer: &params.ParentPointer,
+		ParentHistory: params.ParentHistory,
 		ThinkingLevel: params.ThinkingLevel,
 	})
 	if err != nil {

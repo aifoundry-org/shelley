@@ -1581,7 +1581,7 @@ func (s *Server) getOrCreateConversationManager(ctx context.Context, conversatio
 
 		case roleBtwReader:
 			manager.decorateService = func(service llm.Service) (llm.Service, error) {
-				return newBtwService(context.Background(), s.logger, s.db, btwIdentity.ParentConversationID, btwIdentity.ParentPointer, btwReaderParentHistoryLimit, service)
+				return newBtwService(context.Background(), s.logger, s.db, btwIdentity.ParentConversationID, btwIdentity.ParentPointer, cmp.Or(db.ParseConversationOptions(conversation.ConversationOptions).ParentHistory, btwReaderParentHistoryLimit), service)
 			}
 		}
 		// Hydrate runs DB transactions, which fire OnCommit hooks. Those hooks

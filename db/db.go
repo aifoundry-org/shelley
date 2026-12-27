@@ -324,6 +324,9 @@ type ConversationOptions struct {
 	Kind            string            `json:"kind,omitempty"`
 	SubagentProfile string            `json:"subagent_profile,omitempty"`
 	ParentPointer   *BtwParentPointer `json:"parent_pointer,omitempty"`
+	// ParentHistory is how many of its parent's most recent messages a BTW
+	// reader sees; 0 means the default.
+	ParentHistory int `json:"parent_history,omitempty"`
 	// Nil means the parent's tool settings at creation are unknown.
 	SubagentParentToolPolicy *SubagentParentToolPolicy `json:"subagent_parent_tool_policy,omitempty"`
 	// ToolOverrides maps tool name to "on" or "off". Tools not listed use their default.

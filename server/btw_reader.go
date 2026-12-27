@@ -65,7 +65,9 @@ func (s *Server) handleDismissBtwReader(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) createBtwReader(ctx context.Context, parentID, question string) (db.BtwReaderIdentity, error) {
+// createBtwReader starts a reader of parentID that sees its last history
+// messages (0: btwReaderParentHistoryLimit).
+func (s *Server) createBtwReader(ctx context.Context, parentID, question string, history int) (db.BtwReaderIdentity, error) {
 	if s.conversationDeleting(parentID) {
 		return db.BtwReaderIdentity{}, errConversationDeleting
 	}
@@ -138,6 +140,7 @@ func (s *Server) createBtwReader(ctx context.Context, parentID, question string)
 		Cwd:            cwd,
 		Model:          &modelID,
 		ParentPointer:  pointer,
+		ParentHistory:  history,
 		ThinkingLevel:  parentOptions.ThinkingLevel,
 		SystemMessage:  llm.UserStringMessage(systemPrompt),
 		UserMessage:    llm.UserStringMessage(question),
