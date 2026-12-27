@@ -293,6 +293,7 @@ func cmdChat(cc *clientConfig, args []string) {
 	noTools := fs.Bool("no-tools", false, "Disable all tools for a new conversation (-tool NAME=on can re-enable one)")
 	var tags multiFlag
 	fs.Var(&tags, "tag", "Tag to add to the conversation (repeatable)")
+	wait := fs.Bool("wait", false, "Then stream the turn that answers the message, as read -wait does, until it ends")
 	ephemeral := fs.Bool("ephemeral", false, "Wait for end of turn, then archive the conversation (for cron-style cleanup)")
 	noNotify := fs.Bool("disable-notifications", false, "Disable end-of-turn notifications for this conversation (new conversations only)")
 	from := fs.String("from", "", "Name of the program sending the message (a timer, a watcher, a script); marks it as automated rather than typed by the user")
@@ -391,12 +392,33 @@ func cmdChat(cc *clientConfig, args []string) {
 		fatalf("%v", postSendErr)
 	}
 
-	if *ephemeral {
-		if cidStr == "" {
-			fatalf("Error: -ephemeral could not determine conversation ID")
+	if !*wait && !*ephemeral {
+		return
+	}
+	// The turn to wait on: a new conversation's or a /btw reader's first,
+	// else the one after the message just sent.
+	waitID, after := cidStr, ""
+	if btw, ok := respBody["btw"].(map[string]any); ok {
+		waitID, _ = btw["conversation_id"].(string)
+	} else if *convID != "" {
+		after, _ = respBody["message_id"].(string)
+		if after == "" {
+			fatalf("Error: the server gave no message_id to wait on")
 		}
-		waitForEndOfTurn(cc, client, baseURL, cidStr)
+	}
+	if waitID == "" {
+		fatalf("Error: could not determine the conversation to wait on")
+	}
+	emit := func(messageWire) {}
+	if *wait {
+		emit = func(msg messageWire) { json.NewEncoder(os.Stdout).Encode(simplifyMessage(msg)) }
+	}
+	last := awaitTurn(cc, client, baseURL, waitID, after, emit)
+	if *ephemeral {
 		archiveConversation(cc, client, baseURL, cidStr)
+	}
+	if last.Type == "error" {
+		os.Exit(1)
 	}
 }
 
@@ -447,12 +469,28 @@ func startSubagent(cc *clientConfig, client *http.Client, baseURL, parentID stri
 	return resp, err
 }
 
-// waitForEndOfTurn streams the conversation until the agent's turn ends.
-// Stream events are discarded; only end-of-turn detection is performed.
-func waitForEndOfTurn(cc *clientConfig, client *http.Client, baseURL, conversationID string) {
+// awaitTurn streams the conversation until a turn ends after the message
+// whose message_id is after ("" for the first turn): only that turn's
+// messages go to emit, and its last is returned. A message queued behind a
+// running turn is not in the conversation until that turn ends, so that
+// turn's end is not mistaken for its answer.
+func awaitTurn(cc *clientConfig, client *http.Client, baseURL, conversationID, after string, emit func(messageWire)) messageWire {
+	var last messageWire
+	seen := map[int64]bool{}
+	started := after == ""
 	err := streamConversation(cc, client, baseURL, conversationID, func(sr streamResponseWire) bool {
 		for _, msg := range sr.Messages {
-			if (msg.Type == "agent" || msg.Type == "error") && msg.EndOfTurn != nil && *msg.EndOfTurn {
+			if seen[msg.SequenceID] {
+				continue
+			}
+			seen[msg.SequenceID] = true
+			if !started {
+				started = msg.MessageID == after
+				continue
+			}
+			emit(msg)
+			if endsTurn(msg) {
+				last = msg
 				return true
 			}
 		}
@@ -461,6 +499,14 @@ func waitForEndOfTurn(cc *clientConfig, client *http.Client, baseURL, conversati
 	if err != nil {
 		fatalf("Error: %v", err)
 	}
+	if last.Type == "" {
+		fatalf("Error: the stream ended before the turn did")
+	}
+	return last
+}
+
+func endsTurn(msg messageWire) bool {
+	return (msg.Type == "agent" || msg.Type == "error") && msg.EndOfTurn != nil && *msg.EndOfTurn
 }
 
 func archiveConversation(cc *clientConfig, client *http.Client, baseURL, conversationID string) {
@@ -485,7 +531,7 @@ type streamEvent struct {
 
 func cmdRead(cc *clientConfig, args []string) {
 	fs := flag.NewFlagSet("client read", flag.ExitOnError)
-	wait := fs.Bool("wait", false, "Wait for agent turn to finish (stream new messages)")
+	wait := fs.Bool("wait", false, "Stream what comes from now on until a turn ends: the one in progress, else the next")
 	full := fs.Bool("full", false, "Emit complete message records with parsed JSON payloads and conversation metadata")
 	usage := fs.Bool("usage", false, "Emit one aggregate usage object (including descendant conversations)")
 	fs.Parse(args)
@@ -547,10 +593,20 @@ func readSnapshot(cc *clientConfig, client *http.Client, baseURL, conversationID
 	}
 }
 
+// readStream prints what the conversation records from now on, until a turn
+// ends: the one in progress, or else the next. A turn that ended before is
+// never taken for it; to wait on the answer to a message, chat -wait.
 func readStream(cc *clientConfig, client *http.Client, baseURL, conversationID string, full bool) {
+	sr, err := fetchConversationSnapshot(cc, client, baseURL, conversationID)
+	if err != nil {
+		fatalf("Error: %v", err)
+	}
 	var conversation any
 	seenSeqIDs := make(map[int64]bool)
-	err := streamConversation(cc, client, baseURL, conversationID, func(sr streamResponseWire) bool {
+	for _, msg := range sr.Messages {
+		seenSeqIDs[msg.SequenceID] = true
+	}
+	err = streamConversation(cc, client, baseURL, conversationID, func(sr streamResponseWire) bool {
 		if len(sr.Conversation) > 0 {
 			var err error
 			if conversation, err = decodeRawJSON(sr.Conversation); err != nil {
@@ -804,7 +860,7 @@ Flags:
 Subcommands:
   chat -p PROMPT [-c CONVERSATION_ID] [-model MODEL] [-cwd DIR]
        [-reasoning LEVEL] [-tool NAME=on|off ...] [-no-tools]
-       [-tag TAG ...] [-ephemeral] [-disable-notifications] [-from NAME]
+       [-tag TAG ...] [-wait] [-ephemeral] [-disable-notifications] [-from NAME]
        [-btw-history N]
       Send a message. Creates a new conversation unless -c is given.
       Prints JSON with conversation_id to stdout.
@@ -814,6 +870,11 @@ Subcommands:
       Reasoning and tool options apply to new conversations only.
       -tag is repeatable and adds tags after the message is accepted; it also
       works when continuing an existing conversation.
+      With -wait, then prints the turn that answers the message, as JSON
+      lines like read's, until it ends: a new conversation's or /btw
+      reader's first turn, else the turn after the message (one queued
+      behind a running turn waits for its own). Exits 1 if it ends in an
+      error.
       With -ephemeral, waits for the agent turn to end and then archives
       the conversation (useful for cron-style invocations that clean up
       after themselves).
@@ -843,7 +904,9 @@ Subcommands:
 
   read [-wait] [-full | -usage] CONVERSATION_ID
       Read all messages in a conversation as JSON lines.
-      With -wait, streams via SSE until the agent turn ends.
+      With -wait, prints only what comes from now on, until a turn ends: the
+      one in progress, or else the next. To wait on the answer to a message,
+      use chat -wait.
       With -full, emits complete API message records with parsed llm_data,
       content blocks, usage data, timestamps, model, and conversation metadata.
       With -usage, emits one aggregate usage object for the conversation and
@@ -892,14 +955,13 @@ Examples:
   # Start a high-reasoning conversation without bash, tagged benchmark
   ID=$(shelley client chat -model glm-5.3-fireworks -reasoning high \
     -tool bash=off -tag benchmark -p "list files" | jq -r .conversation_id)
-  shelley client read -wait "$ID"
 
   # Read complete records or aggregate usage
   shelley client read -full "$ID"
   shelley client read -usage "$ID"
 
-  # Continue a conversation
-  shelley client chat -c "$ID" -p "now count them"
+  # Continue a conversation, and print the turn that answers
+  shelley client chat -c "$ID" -wait -p "now count them"
 
   # From a timer: gather in a subagent; only its report reaches $ID
   shelley client subagent -c "$ID" -slug agenda-$(date +%%F) \

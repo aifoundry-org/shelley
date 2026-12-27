@@ -701,6 +701,9 @@ type QueuedMessage struct {
 	// ExternalMessageID is the channel's id for a message that arrived from
 	// an external chat; it is stamped onto the messages row on drain.
 	ExternalMessageID string `json:"external_message_id,omitempty"`
+	// MessageID is the message_id chat gave the sender; the row the
+	// message drains into takes it.
+	MessageID string `json:"message_id,omitempty"`
 	// Inject lets a running turn take the message at its next LLM round
 	// instead of waiting for the turn to end.
 	Inject bool `json:"inject,omitempty"`

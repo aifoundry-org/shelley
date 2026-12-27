@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/klauspost/compress/zstd"
 
 	"shelley.exe.dev/claudetool"
@@ -1743,6 +1744,9 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 	}
 	req.Message = newMsg
 	ctx = markSender(ctx)
+	// The row the message becomes, now or once it leaves the queue.
+	messageID := uuid.New().String()
+	ctx = contextWithChatMessageID(ctx, messageID)
 
 	// Create user message
 	userMessage := llm.Message{
@@ -1781,7 +1785,7 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 			s.internalError(w, "Failed to queue user message", err, "conversationID", conversationID)
 			return
 		}
-		writeJSON(w, http.StatusAccepted, map[string]string{"status": "queued", "message": req.Message})
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "queued", "message": req.Message, "message_id": messageID})
 		return
 	}
 
@@ -1808,7 +1812,7 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 		s.generateSlugAsync(conversationID, req.Message, modelID)
 	}
 
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted", "message": req.Message})
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted", "message": req.Message, "message_id": messageID})
 }
 
 func (s *Server) runChatMessageHook(r *http.Request, conversationID, modelID, reasoningLevel string, queued bool, message string) (string, error) {
