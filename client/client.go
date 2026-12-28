@@ -488,6 +488,9 @@ func awaitTurn(cc *clientConfig, client *http.Client, baseURL, conversationID, a
 				started = msg.MessageID == after
 				continue
 			}
+			if msg.Type == "system" {
+				continue
+			}
 			emit(msg)
 			if endsTurn(msg) {
 				last = msg
