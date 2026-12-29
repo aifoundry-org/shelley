@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/klauspost/compress/zstd"
 
 	"shelley.exe.dev/claudetool"
@@ -1250,9 +1251,12 @@ func derefString(p *string) string {
 
 // ChatRequest represents a chat message from the user
 type ChatRequest struct {
-	Message              string       `json:"message"`
-	Model                string       `json:"model,omitempty"`
-	Cwd                  string       `json:"cwd,omitempty"`
+	Message string `json:"message"`
+	Model   string `json:"model,omitempty"`
+	Cwd     string `json:"cwd,omitempty"`
+	// BtwHistory, with a /btw, is how many of the parent's most recent
+	// messages the reader sees, in place of btwReaderParentHistoryLimit.
+	BtwHistory           int          `json:"btw_history,omitempty"`
 	ConversationOptions  *ChatOptions `json:"conversation_options,omitempty"`
 	Queue                bool         `json:"queue,omitempty"`
 	SenderConversationID string       `json:"sender_conversation_id,omitempty"`
@@ -1313,8 +1317,8 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if req.ConversationOptions != nil &&
-		(req.ConversationOptions.Kind != "" || req.ConversationOptions.ParentPointer != nil) {
-		http.Error(w, "kind and parent_pointer are internal conversation options", http.StatusBadRequest)
+		(req.ConversationOptions.Kind != "" || req.ConversationOptions.ParentPointer != nil || req.ConversationOptions.ParentHistory != 0) {
+		http.Error(w, "kind, parent_pointer and parent_history are internal conversation options", http.StatusBadRequest)
 		return
 	}
 	var sentDraft db.SentDraft
@@ -1491,7 +1495,12 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 	// acquiring or consulting the parent manager so Queue and parent work do
 	// not delay it.
 	var btwSlashResult *SlashCommandHookResult
-	if question, ok := parseBuiltinBtw(req.Message); ok {
+	question, isBtw := parseBuiltinBtw(req.Message)
+	if req.BtwHistory < 0 || req.BtwHistory > 0 && !isBtw {
+		http.Error(w, "btw_history is a positive number of messages, with a /btw", http.StatusBadRequest)
+		return
+	}
+	if isBtw {
 		result := RunSlashCommandHook(SlashCommandHookInput{
 			RawMessage:     req.Message,
 			ConversationID: conversationID,
@@ -1525,7 +1534,7 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 				s.internalError(w, "chat-message hook failed", err, "conversationID", conversationID)
 				return
 			}
-			descriptor, err := s.createBtwReader(ctx, conversationID, question)
+			descriptor, err := s.createBtwReader(ctx, conversationID, question, req.BtwHistory)
 			if errors.Is(err, errNestedBtwReader) || errors.Is(err, errBtwParentDraft) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
@@ -1735,6 +1744,9 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 	}
 	req.Message = newMsg
 	ctx = markSender(ctx)
+	// The row the message becomes, now or once it leaves the queue.
+	messageID := uuid.New().String()
+	ctx = contextWithChatMessageID(ctx, messageID)
 
 	// Create user message
 	userMessage := llm.Message{
@@ -1773,7 +1785,7 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 			s.internalError(w, "Failed to queue user message", err, "conversationID", conversationID)
 			return
 		}
-		writeJSON(w, http.StatusAccepted, map[string]string{"status": "queued", "message": req.Message})
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "queued", "message": req.Message, "message_id": messageID})
 		return
 	}
 
@@ -1800,7 +1812,7 @@ func (s *Server) handleChatConversation(w http.ResponseWriter, r *http.Request, 
 		s.generateSlugAsync(conversationID, req.Message, modelID)
 	}
 
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted", "message": req.Message})
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted", "message": req.Message, "message_id": messageID})
 }
 
 func (s *Server) runChatMessageHook(r *http.Request, conversationID, modelID, reasoningLevel string, queued bool, message string) (string, error) {

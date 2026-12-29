@@ -324,6 +324,9 @@ type ConversationOptions struct {
 	Kind            string            `json:"kind,omitempty"`
 	SubagentProfile string            `json:"subagent_profile,omitempty"`
 	ParentPointer   *BtwParentPointer `json:"parent_pointer,omitempty"`
+	// ParentHistory is how many of its parent's most recent messages a BTW
+	// reader sees; 0 means the default.
+	ParentHistory int `json:"parent_history,omitempty"`
 	// Nil means the parent's tool settings at creation are unknown.
 	SubagentParentToolPolicy *SubagentParentToolPolicy `json:"subagent_parent_tool_policy,omitempty"`
 	// ToolOverrides maps tool name to "on" or "off". Tools not listed use their default.
@@ -698,6 +701,9 @@ type QueuedMessage struct {
 	// ExternalMessageID is the channel's id for a message that arrived from
 	// an external chat; it is stamped onto the messages row on drain.
 	ExternalMessageID string `json:"external_message_id,omitempty"`
+	// MessageID is the message_id chat gave the sender; the row the
+	// message drains into takes it.
+	MessageID string `json:"message_id,omitempty"`
 	// Inject lets a running turn take the message at its next LLM round
 	// instead of waiting for the turn to end.
 	Inject bool `json:"inject,omitempty"`

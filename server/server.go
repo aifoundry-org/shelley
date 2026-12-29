@@ -1581,7 +1581,7 @@ func (s *Server) getOrCreateConversationManager(ctx context.Context, conversatio
 
 		case roleBtwReader:
 			manager.decorateService = func(service llm.Service) (llm.Service, error) {
-				return newBtwService(context.Background(), s.logger, s.db, btwIdentity.ParentConversationID, btwIdentity.ParentPointer, btwReaderParentHistoryLimit, service)
+				return newBtwService(context.Background(), s.logger, s.db, btwIdentity.ParentConversationID, btwIdentity.ParentPointer, cmp.Or(db.ParseConversationOptions(conversation.ConversationOptions).ParentHistory, btwReaderParentHistoryLimit), service)
 			}
 		}
 		// Hydrate runs DB transactions, which fire OnCommit hooks. Those hooks
@@ -1809,6 +1809,7 @@ func (s *Server) recordDrainedQueuedMessages(ctx context.Context, conversationID
 		if i == len(messages)-1 {
 			params.UserEmail = qm.UserEmail
 			params.ExternalMessageID = qm.ExternalMessageID
+			params.MessageID = qm.MessageID
 		}
 		paramsList = append(paramsList, params)
 	}
@@ -1827,6 +1828,7 @@ func (s *Server) recordDrainedQueuedMessages(ctx context.Context, conversationID
 type (
 	userEmailContextKey         struct{}
 	externalMessageIDContextKey struct{}
+	chatMessageIDContextKey     struct{}
 	turnUserDataContextKey      struct{}
 	localCLIRequestContextKey   struct{}
 	sentDraftContextKey         struct{}
@@ -1853,6 +1855,18 @@ func contextWithExternalMessageID(ctx context.Context, id string) context.Contex
 
 func externalMessageIDFromContext(ctx context.Context) string {
 	id, _ := ctx.Value(externalMessageIDContextKey{}).(string)
+	return id
+}
+
+// contextWithChatMessageID carries the message_id chat promised its sender
+// down to the row the message becomes, whether it starts a turn now or
+// waits in the queue: `client chat -wait` waits on the turn after it.
+func contextWithChatMessageID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, chatMessageIDContextKey{}, id)
+}
+
+func chatMessageIDFromContext(ctx context.Context) string {
+	id, _ := ctx.Value(chatMessageIDContextKey{}).(string)
 	return id
 }
 
@@ -1960,6 +1974,7 @@ func (s *Server) recordTurnStartMessage(ctx context.Context, conversationID stri
 	// the email here unconditionally.
 	params.UserEmail = userEmailFromContext(ctx)
 	params.ExternalMessageID = externalMessageIDFromContext(ctx)
+	params.MessageID = chatMessageIDFromContext(ctx)
 	params.SentDraft = takeSentDraft(ctx, conversationID)
 	created, err := s.insertMessages(ctx, conversationID, []db.CreateMessageParams{params})
 	if err != nil {
